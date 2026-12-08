@@ -67,7 +67,8 @@ version = "1.0.0"
 #### Update Rust dependencies
 
 If you specify `dependency` in `knope.toml`, Knope will search for that crate name in the `workspace.dependencies`,
-`dependencies`, and `dev-dependencies` tables:
+`dependencies`, `dev-dependencies`, and `build-dependencies` tables, and in those same three tables under each
+`target.<cfg>` table:
 
 ```toml title="knope.toml"
 [package]
