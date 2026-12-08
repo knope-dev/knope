@@ -2,7 +2,7 @@
 use miette::Diagnostic;
 use relative_path::RelativePathBuf;
 use thiserror::Error;
-use toml_edit::{DocumentMut, TomlError, value};
+use toml_edit::{DocumentMut, Item, TableLike, TomlError, value};
 
 use crate::{Action, semver::Version};
 
@@ -53,19 +53,17 @@ impl Cargo {
     #[must_use]
     pub(super) fn set_version(mut self, new_version: &Version, dependency: Option<&str>) -> Self {
         let diff = if let Some(dependency) = dependency {
-            if let Some(dep) = self
+            write_version_to_deps(self.document.as_table_mut(), dependency, new_version);
+            if let Some(targets) = self
                 .document
-                .get_mut("dependencies")
-                .and_then(|deps| deps.get_mut(dependency))
+                .get_mut("target")
+                .and_then(Item::as_table_like_mut)
             {
-                write_version_to_dep(dep, new_version);
-            }
-            if let Some(dep) = self
-                .document
-                .get_mut("dev-dependencies")
-                .and_then(|deps| deps.get_mut(dependency))
-            {
-                write_version_to_dep(dep, new_version);
+                for (_, target) in targets.iter_mut() {
+                    if let Some(target) = target.as_table_like_mut() {
+                        write_version_to_deps(target, dependency, new_version);
+                    }
+                }
             }
             if let Some(dep) = self
                 .document
@@ -118,17 +116,35 @@ pub fn name_from_document(document: &DocumentMut) -> Option<&str> {
 
 #[must_use]
 pub fn contains_dependency(document: &DocumentMut, dependency: &str) -> bool {
-    document
-        .get("dependencies")
-        .and_then(|deps| deps.get(dependency))
-        .is_some()
+    table_contains_dependency(document.as_table(), dependency)
         || document
-            .get("dev-dependencies")
-            .and_then(|deps| deps.get(dependency))
-            .is_some()
+            .get("target")
+            .and_then(Item::as_table_like)
+            .is_some_and(|targets| {
+                targets.iter().any(|(_, target)| {
+                    target
+                        .as_table_like()
+                        .is_some_and(|target| table_contains_dependency(target, dependency))
+                })
+            })
         || document
             .get("workspace")
             .and_then(|workspace| workspace.get("dependencies")?.get(dependency))
+            .is_some()
+}
+
+fn table_contains_dependency(table: &dyn TableLike, dependency: &str) -> bool {
+    table
+        .get("dependencies")
+        .and_then(|deps| deps.get(dependency))
+        .is_some()
+        || table
+            .get("dev-dependencies")
+            .and_then(|deps| deps.get(dependency))
+            .is_some()
+        || table
+            .get("build-dependencies")
+            .and_then(|deps| deps.get(dependency))
             .is_some()
 }
 
@@ -197,6 +213,81 @@ mod test_contains_dependency {
     }
 
     #[test]
+    fn build_dependency() {
+        let content = r#"
+        [package]
+        name = "tester"
+        version = "1.2.3-rc.0"
+
+        [build-dependencies]
+        knope-versioning = "0.1.0"
+        "#;
+
+        let document: DocumentMut = content.parse().expect("valid toml");
+        assert!(contains_dependency(&document, "knope-versioning"));
+    }
+
+    #[test]
+    fn target_dependency() {
+        let content = r#"
+        [package]
+        name = "tester"
+        version = "1.2.3-rc.0"
+
+        [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+        knope-versioning = "0.1.0"
+        "#;
+
+        let document: DocumentMut = content.parse().expect("valid toml");
+        assert!(contains_dependency(&document, "knope-versioning"));
+    }
+
+    #[test]
+    fn target_dev_dependency() {
+        let content = r#"
+        [package]
+        name = "tester"
+        version = "1.2.3-rc.0"
+
+        [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+        knope-versioning = "0.1.0"
+        "#;
+
+        let document: DocumentMut = content.parse().expect("valid toml");
+        assert!(contains_dependency(&document, "knope-versioning"));
+    }
+
+    #[test]
+    fn target_build_dependency() {
+        let content = r#"
+        [package]
+        name = "tester"
+        version = "1.2.3-rc.0"
+
+        [target.'cfg(not(target_arch = "wasm32"))'.build-dependencies]
+        knope-versioning = "0.1.0"
+        "#;
+
+        let document: DocumentMut = content.parse().expect("valid toml");
+        assert!(contains_dependency(&document, "knope-versioning"));
+    }
+
+    #[test]
+    fn other_target_dependency() {
+        let content = r#"
+        [package]
+        name = "tester"
+        version = "1.2.3-rc.0"
+
+        [target.'cfg(unix)'.dependencies]
+        other = "0.1.0"
+        "#;
+
+        let document: DocumentMut = content.parse().expect("valid toml");
+        assert!(!contains_dependency(&document, "knope-versioning"));
+    }
+
+    #[test]
     fn workspace_dependency() {
         let content = r#"
         [package]
@@ -209,6 +300,27 @@ mod test_contains_dependency {
 
         let document: DocumentMut = content.parse().expect("valid toml");
         assert!(contains_dependency(&document, "knope-versioning"));
+    }
+}
+
+fn write_version_to_deps(table: &mut dyn TableLike, dependency: &str, version: &Version) {
+    if let Some(dep) = table
+        .get_mut("dependencies")
+        .and_then(|deps| deps.get_mut(dependency))
+    {
+        write_version_to_dep(dep, version);
+    }
+    if let Some(dep) = table
+        .get_mut("dev-dependencies")
+        .and_then(|deps| deps.get_mut(dependency))
+    {
+        write_version_to_dep(dep, version);
+    }
+    if let Some(dep) = table
+        .get_mut("build-dependencies")
+        .and_then(|deps| deps.get_mut(dependency))
+    {
+        write_version_to_dep(dep, version);
     }
 }
 
@@ -314,6 +426,18 @@ mod tests {
         [dev-dependencies]
         knope-versioning = {path = "../blah", version = "0.1.0" }
         
+        [build-dependencies]
+        knope-versioning = "0.1.0"
+
+        [target.'cfg(unix)'.dependencies]
+        knope-versioning = { version = "0.1.0" }
+
+        [target.'cfg(windows)'.dev-dependencies]
+        knope-versioning = "0.1.0"
+
+        [target.'cfg(windows)'.build-dependencies]
+        knope-versioning = "0.1.0"
+
         [workspace.dependencies]
         knope-versioning = "0.1.0"
         "#;
