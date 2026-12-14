@@ -494,9 +494,9 @@ dependencies = [
 
 [[package]]
 name = "deno_config"
-version = "0.97.0"
+version = "0.111.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26bd4881a2385ab360e81e040a9de805d9e5f5cfbea7c345b6a3cd46f02264bb"
+checksum = "0535d16ebd970405aa8034b5fe071f7087fb4389392ab5c028a2b5f443382d2a"
 dependencies = [
  "boxed_error",
  "capacity_builder",
@@ -510,7 +510,7 @@ dependencies = [
  "ignore",
  "import_map",
  "indexmap",
- "jsonc-parser",
+ "jsonc-parser 0.32.4",
  "log",
  "serde",
  "serde_json",
@@ -545,9 +545,9 @@ dependencies = [
 
 [[package]]
 name = "deno_lockfile"
-version = "0.49.0"
+version = "0.63.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1984f4d97a53842dd99937185707224cb6f5ce60d6f04bf7d68dd93a68b866eb"
+checksum = "b1cc57e21d34bf1369804983949229d0041d50aa9da10effa7958990f11d2ee0"
 dependencies = [
  "async-trait",
  "deno_semver",
@@ -558,15 +558,18 @@ dependencies = [
 
 [[package]]
 name = "deno_maybe_sync"
-version = "0.34.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb2ce6efdde2e0314c3c450eb386a65ccde6497fe4f40d0314c094e32b1bbfc3"
+checksum = "49f8b81ea4c1a1968a7bd97f0f0d835847538c4a34f500a812569e6794b5404d"
+dependencies = [
+ "rustc-hash",
+]
 
 [[package]]
 name = "deno_package_json"
-version = "0.49.0"
+version = "0.63.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d3b3383e1e1e5817312e766374d1bdaa131e00b0bc17ee10f0a448f6db6ef1e"
+checksum = "1780406df44b281eff800ac3ed66bc9f67f72881dde55f8349243c679ef64b10"
 dependencies = [
  "boxed_error",
  "capacity_builder",
@@ -597,9 +600,9 @@ dependencies = [
 
 [[package]]
 name = "deno_semver"
-version = "0.9.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92d46d2fd6959170a6e9f6607a6f79683868fa82ceac56ca520ab014e4fa5b21"
+checksum = "43c201fce156a6a894357cc5c64f235e8e3f58c2ec078d5bcac27ae2d36b42b0"
 dependencies = [
  "capacity_builder",
  "deno_error",
@@ -607,6 +610,7 @@ dependencies = [
  "hipstr",
  "monch",
  "once_cell",
+ "percent-encoding",
  "serde",
  "thiserror",
  "url",
@@ -1491,6 +1495,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonc-parser"
+version = "0.34.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37d02357f104f0cb7ef2b2d8c18b814af0350311618e8741ffb201d834fcc3f7"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "knope"
 version = "0.24.0"
 dependencies = [
@@ -1553,7 +1566,7 @@ dependencies = [
  "deno_semver",
  "git-conventional",
  "itertools",
- "jsonc-parser",
+ "jsonc-parser 0.34.2",
  "miette",
  "pretty_assertions",
  "regex",
@@ -1720,9 +1733,9 @@ dependencies = [
 
 [[package]]
 name = "monch"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52c1b33ff98142aecea13138bd399b68aa7ab5d9546c300988c345004001eea"
+checksum = "6bcc6ad3b93f756f2532d29f7c7291b8d246a2c460a99a3611327bb726830014"
 
 [[package]]
 name = "normalize-line-endings"
@@ -2630,9 +2643,9 @@ dependencies = [
 
 [[package]]
 name = "sys_traits"
-version = "0.1.27"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a79feaa49de4a6c8191bdbd5fb3eada50671e9367d874d1c12e3d36db131414"
+checksum = "f59db1be6a6859fdefae8eff155514647ed5a9880d5895153a4aeb2b4da83a32"
 dependencies = [
  "sys_traits_macros",
 ]
