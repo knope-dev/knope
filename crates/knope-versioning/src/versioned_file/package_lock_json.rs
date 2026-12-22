@@ -14,6 +14,7 @@ pub struct PackageLockJson {
     path: RelativePathBuf,
     parsed: Value,
     diff: Option<String>,
+    final_line_ending: &'static str,
 }
 
 impl PackageLockJson {
@@ -23,6 +24,13 @@ impl PackageLockJson {
                 path,
                 parsed,
                 diff: None,
+                final_line_ending: if content.ends_with("\r\n") {
+                    "\r\n"
+                } else if content.ends_with('\n') {
+                    "\n"
+                } else {
+                    ""
+                },
             }),
             Err(err) => Err(Error::Deserialize { path, source: err }),
         }
@@ -120,12 +128,16 @@ impl PackageLockJson {
     }
 
     pub(crate) fn write(self) -> Option<Action> {
-        self.diff.and_then(|diff| {
-            Some(Action::WriteToFile {
-                path: self.path,
-                content: to_string_pretty(&self.parsed).ok()?,
-                diff,
-            })
+        let diff = self.diff?;
+        let mut content = to_string_pretty(&self.parsed).ok()?;
+        if self.final_line_ending == "\r\n" {
+            content = content.replace('\n', "\r\n");
+        }
+        content.push_str(self.final_line_ending);
+        Some(Action::WriteToFile {
+            path: self.path,
+            content,
+            diff,
         })
     }
 }
@@ -231,6 +243,36 @@ mod tests {
             diff: "version = 1.2.3-rc.4".to_string(),
         };
         assert_eq!(new, expected);
+    }
+
+    #[test]
+    fn preserves_lockfile_line_endings() {
+        let content = "{\n  \"version\": \"1.0.0\",\n  \"lockfileVersion\": 3\n}";
+        let version = Version::from_str("1.1.0").unwrap();
+        let updated = content.replace("1.0.0", "1.1.0");
+
+        for (input, output) in [
+            (format!("{content}\n"), format!("{updated}\n")),
+            (
+                format!("{content}\n").replace('\n', "\r\n"),
+                format!("{updated}\n").replace('\n', "\r\n"),
+            ),
+            (content.to_owned(), updated),
+        ] {
+            let path = RelativePathBuf::from("package-lock.json");
+            let action = PackageLockJson::new(path.clone(), &input)
+                .unwrap()
+                .set_version(&version, None)
+                .write();
+            assert_eq!(
+                action,
+                Some(Action::WriteToFile {
+                    path,
+                    content: output,
+                    diff: "version = 1.1.0".to_string(),
+                })
+            );
+        }
     }
 
     #[test]
