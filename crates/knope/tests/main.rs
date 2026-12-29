@@ -12,3 +12,4 @@ mod no_config;
 mod prepare_release;
 mod upgrade;
 mod validate;
+mod version;
