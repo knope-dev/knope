@@ -1,0 +1,14 @@
+Change files mention the package `secnod`, which is not configured, so they won't be part of this release
+Would add the following to Cargo.toml: version = 1.3.0
+Would delete .changeset/a_new_feature.md
+Would add the following to FIRST_CHANGELOG.md: 
+## 1.3.0 ([DATE])
+
+### Features
+
+- A new feature
+
+Would add files to git:
+  Cargo.toml
+  .changeset/a_new_feature.md
+  FIRST_CHANGELOG.md

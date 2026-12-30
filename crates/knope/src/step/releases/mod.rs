@@ -42,11 +42,24 @@ pub(crate) async fn prepare_release(
     });
 
     let changeset_path = PathBuf::from(CHANGESET_DIR);
-    let changeset = if changeset_path.exists() {
+    let changeset: Vec<changesets::Release> = if changeset_path.exists() {
         ChangeSet::from_directory(&changeset_path)?.into()
     } else {
         Vec::new()
     };
+
+    for release in &changeset {
+        let is_known_package = state
+            .packages
+            .iter()
+            .any(|package| package.versioning.name.as_ref() == release.package_name);
+        if !is_known_package {
+            warn!(
+                "Change files mention the package `{}`, which is not configured, so they won't be part of this release",
+                release.package_name
+            );
+        }
+    }
 
     for package in &mut state.packages {
         let mut changes = package.gather_changes(
