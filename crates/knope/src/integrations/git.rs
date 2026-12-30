@@ -280,14 +280,13 @@ fn select_branch<'repo>(
         .iter()
         .map(Branch::name)
         .filter_map(Result::ok)
-        .flatten()
         .collect();
 
     let base_branch_name = select(branch_names, prompt)?.to_owned();
 
     branches
         .into_iter()
-        .find(|b| b.name().ok() == Some(Some(&base_branch_name)))
+        .find(|b| b.name().ok() == Some(&base_branch_name))
         .ok_or(ErrorKind::BadGitBranchName.into())
 }
 
