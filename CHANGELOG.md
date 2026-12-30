@@ -10,6 +10,31 @@ The results are changes to the current directory, calls to external commands, an
 Notably, anything written to standard output or standard error
 (what you see in the terminal) is _not_ considered part of the public API and may change between any versions.
 
+## 0.24.1 (2026-12-30)
+
+### Fixes
+
+- Preserve the final newline when updating `package-lock.json` (@CoolCoder54323 in #2098)
+
+#### `knope --version` works even if the config file is invalid (@sujal712 in #2112)
+
+Printing the version no longer fails when `knope.toml` can't be loaded.
+
+#### Find Cargo dependencies in `[build-dependencies]` and `[target.<cfg>.*]` tables (@lukasIO in #2094)
+
+A crate that another crate lists only in `[build-dependencies]`, or in a `[target.<cfg>.dependencies]`,
+`[target.<cfg>.dev-dependencies]` or `[target.<cfg>.build-dependencies]` table, is now found as a dependency.
+Its version in those tables is updated like the version in `[dependencies]` and `[dev-dependencies]`.
+
+#### Leave crates from a registry alone when updating `Cargo.lock` (@philogical in #2096)
+
+If `Cargo.lock` also contains a crate from crates.io (or another registry, or Git) with the same name as a local crate,
+only the version of the local crate is updated.
+
+#### Warn about change files for packages that aren't configured (@sujal712 in #2113)
+
+`PrepareRelease` now prints a warning when a change file mentions a package that isn't in the config (for example, because of a typo or a renamed package), instead of silently ignoring it.
+
 ## 0.24.0 (2026-11-13)
 
 ### Breaking Changes
