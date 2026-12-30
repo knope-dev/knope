@@ -1,5 +1,5 @@
 use relative_path::RelativePathBuf;
-use toml_edit::{DocumentMut, TomlError, value};
+use toml_edit::{Array, DocumentMut, TomlError, value};
 use tracing::warn;
 
 use crate::{Action, semver::Version};
@@ -49,22 +49,44 @@ impl CargoLock {
             .get_mut("package")
             .and_then(|package| package.as_array_of_tables_mut())
             .ok_or_else(|| SetError::MissingPackageArray(self.path.clone()))?;
+        let mut old_references = Vec::new();
         for package in packages.iter_mut() {
             let name = package
                 .get("name")
                 .and_then(|name| name.as_str())
                 .ok_or_else(|| SetError::MalformedPackage(self.path.clone()))?;
-            if name != dependency {
+            // Only crates in this workspace (or other path dependencies) have no `source`.
+            // An entry with one is a different crate which happens to share the name.
+            if name != dependency || package.contains_key("source") {
                 continue;
             }
             self.diff.push(format!("{name} = {new_version}"));
             match package.get_mut("version") {
                 Some(version) => {
+                    if let Some(old_version) = version.as_str() {
+                        old_references.push(format!("{dependency} {old_version}"));
+                    }
                     *version = value(new_version.to_string());
                 }
                 None => {
                     package.insert("version", value(new_version.to_string()));
                 }
+            }
+        }
+
+        // When several packages share a name, the packages depending on them list the version too.
+        for dependency_reference in packages
+            .iter_mut()
+            .filter_map(|package| package.get_mut("dependencies")?.as_array_mut())
+            .flat_map(Array::iter_mut)
+        {
+            if dependency_reference
+                .as_str()
+                .is_some_and(|reference| old_references.iter().any(|old| old == reference))
+            {
+                let decor = dependency_reference.decor().clone();
+                *dependency_reference = format!("{dependency} {new_version}").into();
+                *dependency_reference.decor_mut() = decor;
             }
         }
         Ok(self)
@@ -126,4 +148,77 @@ pub enum SetError {
         help("The Cargo.lock may be malformed, or Knope may not yet support a newer format.")
     )]
     MalformedPackage(RelativePathBuf),
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn set_version(lock: &str, version: &str) -> Option<Action> {
+        CargoLock::new(RelativePathBuf::from("Cargo.lock"), lock)
+            .unwrap()
+            .set_version(&Version::from_str(version).unwrap(), Some("log"))
+            .unwrap()
+            .write()
+    }
+
+    #[test]
+    fn leave_other_crates_with_the_same_name() {
+        let lock = r#"version = 4
+
+[[package]]
+name = "app"
+version = "0.1.0"
+dependencies = [
+ "log 0.4.29",
+]
+
+[[package]]
+name = "cli"
+version = "0.1.0"
+dependencies = [
+ "app",
+ "log 0.1.0",
+]
+
+[[package]]
+name = "log"
+version = "0.1.0"
+
+[[package]]
+name = "log"
+version = "0.4.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e5032e24019045c762d3c0f28f5b6b8bbf38563a65908389bf7978758920897"
+"#;
+
+        let expected = Action::WriteToFile {
+            path: RelativePathBuf::from("Cargo.lock"),
+            content: lock.replace("\"log 0.1.0\"", "\"log 0.2.0\"").replace(
+                "name = \"log\"\nversion = \"0.1.0\"",
+                "name = \"log\"\nversion = \"0.2.0\"",
+            ),
+            diff: "log = 0.2.0".to_string(),
+        };
+
+        assert_eq!(set_version(lock, "0.2.0"), Some(expected));
+    }
+
+    #[test]
+    fn only_other_crates_with_the_same_name() {
+        let lock = r#"version = 4
+
+[[package]]
+name = "log"
+version = "0.4.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e5032e24019045c762d3c0f28f5b6b8bbf38563a65908389bf7978758920897"
+"#;
+
+        assert_eq!(set_version(lock, "0.2.0"), None);
+    }
 }
