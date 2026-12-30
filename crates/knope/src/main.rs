@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use clap::{Arg, ArgAction, ArgMatches, Command, arg, command, value_parser};
+use clap::{Arg, ArgAction, ArgMatches, Command, arg, command, error::ErrorKind, value_parser};
 use itertools::Itertools;
 use knope_versioning::{package, semver::Version};
 use miette::{Result, miette};
@@ -40,7 +40,7 @@ mod workflow;
 /// 4. Passthrough errors of selected workflow
 #[tokio::main]
 async fn main() -> Result<()> {
-    let config = Config::load()?;
+    let config = Config::load().inspect_err(|_| exit_if_version_requested())?;
 
     let mut matches = build_cli(&config).get_matches();
 
@@ -122,6 +122,16 @@ async fn main() -> Result<()> {
 
     workflow::run(workflow, state).await?;
     Ok(())
+}
+
+/// Printing the version doesn't need a config, so `--version` should work even when the config
+/// can't be loaded (for example, if `knope.toml` is invalid).
+fn exit_if_version_requested() {
+    if let Err(err) = command!().ignore_errors(true).try_get_matches() {
+        if err.kind() == ErrorKind::DisplayVersion {
+            err.exit();
+        }
+    }
 }
 
 const OVERRIDE_ONE_VERSION: &str = "override-one-version";
