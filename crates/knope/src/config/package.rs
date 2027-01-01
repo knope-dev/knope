@@ -486,7 +486,7 @@ impl Package {
             assets,
             ignore_go_major_versioning,
         } = package;
-        let versioned_files = versioned_files
+        let versioned_files: Vec<VersionedFileConfig> = versioned_files
             .into_iter()
             .map(|spanned| {
                 let span = spanned.span();
@@ -512,7 +512,7 @@ impl Package {
             .try_collect()?;
         Ok(Self {
             name,
-            versioned_files,
+            versioned_files: merge_regex_entries(versioned_files),
             changelog,
             scopes,
             extra_changelog_sections,
@@ -520,6 +520,31 @@ impl Package {
             ignore_go_major_versioning,
         })
     }
+}
+
+/// Combine `regex` entries that point at the same file into one entry with all the patterns.
+///
+/// Each entry becomes its own versioned file, so listing a file more than once would write it
+/// once per entry, each time starting from the original content, and only the last entry's
+/// pattern would actually be updated.
+fn merge_regex_entries(versioned_files: Vec<VersionedFileConfig>) -> Vec<VersionedFileConfig> {
+    let mut merged: Vec<VersionedFileConfig> = Vec::with_capacity(versioned_files.len());
+    for config in versioned_files {
+        if let Some(patterns) = &config.regex {
+            if let Some(existing) = merged
+                .iter_mut()
+                .find(|existing| existing.regex.is_some() && existing.as_path() == config.as_path())
+            {
+                existing
+                    .regex
+                    .get_or_insert_with(Vec::new)
+                    .extend(patterns.iter().cloned());
+                continue;
+            }
+        }
+        merged.push(config);
+    }
+    merged
 }
 
 fn relative_from_cwd(path: &Path, cwd: &Path) -> Result<RelativePathBuf, ConfigError> {
