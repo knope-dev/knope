@@ -326,8 +326,16 @@ fn get_all_branches(repo: &Repository) -> Result<Vec<Branch<'_>>, Error> {
         .collect())
 }
 
+/// The branch name for an issue: its key, then the words of its summary, joined by `-`.
+///
+/// Only letters and digits are kept from the summary, since characters like `.`, `:` or `~` can
+/// make an invalid Git branch name.
 pub(crate) fn branch_name_from_issue(issue: &Issue) -> String {
-    format!("{}-{}", issue.key, issue.summary.to_ascii_lowercase()).replace(' ', "-")
+    let summary = issue.summary.to_ascii_lowercase();
+    let words = summary
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty());
+    std::iter::once(issue.key.as_str()).chain(words).join("-")
 }
 
 #[cfg(test)]
@@ -342,6 +350,29 @@ mod test_branch_name_from_issue {
         };
         let branch_name = super::branch_name_from_issue(&issue);
         assert_eq!(&branch_name, "FLOW-5-a-test-issue");
+    }
+
+    #[test]
+    fn punctuation_in_summary() {
+        let issue = Issue {
+            key: "123".to_string(),
+            summary: "Crash in v1.2 when the path has `..` or ends with a dot.".to_string(),
+        };
+        let branch_name = super::branch_name_from_issue(&issue);
+        assert_eq!(
+            &branch_name,
+            "123-crash-in-v1-2-when-the-path-has-or-ends-with-a-dot"
+        );
+        assert!(Branch::name_is_valid(&branch_name).unwrap_or(false));
+    }
+
+    #[test]
+    fn only_punctuation_in_summary() {
+        let issue = Issue {
+            key: "FLOW-5".to_string(),
+            summary: "???".to_string(),
+        };
+        assert_eq!(super::branch_name_from_issue(&issue), "FLOW-5");
     }
 }
 
